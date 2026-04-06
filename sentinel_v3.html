@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTINEL | Intent-Aware Road Safety</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#05070e; --glass:rgba(255,255,255,.04); --glass-s:rgba(255,255,255,.07);
+      --gb:rgba(255,255,255,.08); --gt:rgba(255,255,255,.12);
+      --ink:#e8ecf5; --muted:rgba(190,205,230,.48);
+      --accent:#00c8ff; --danger:#ff3b55; --caution:#ffaa00;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+    *{cursor:none!important;}
+
+    #cur-dot{position:fixed;z-index:9999;pointer-events:none;width:6px;height:6px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);mix-blend-mode:difference;transition:opacity .2s,width .2s,height .2s;}
+    #cur-ring{position:fixed;z-index:9998;pointer-events:none;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(0,200,255,.65);transform:translate(-50%,-50%);transition:width .3s cubic-bezier(.23,1,.32,1),height .3s cubic-bezier(.23,1,.32,1),background .25s,border-color .25s;will-change:transform;}
+    body.cur-hover #cur-ring{width:52px;height:52px;background:rgba(0,200,255,.07);border-color:var(--accent);}
+    body.cur-hover #cur-dot{opacity:0;}
+    body.cur-click #cur-ring{width:22px;height:22px;background:rgba(0,200,255,.2);}
+
+    #bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none;}
+
+    body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;overflow-x:hidden;}
+    .shell{position:relative;z-index:1;width:min(1200px,calc(100% - 48px));margin:0 auto;padding:36px 0 72px;}
+
+    .glass{background:var(--glass);backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);border:1px solid var(--gb);border-top-color:var(--gt);box-shadow:0 1px 0 var(--gt) inset,0 40px 80px rgba(0,0,0,.5);border-radius:26px;}
+
+    nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px;padding:0 2px;}
+    .wordmark{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:800;letter-spacing:.24em;text-transform:uppercase;color:var(--accent);text-shadow:0 0 28px rgba(0,200,255,.35);}
+    .nav-pill{font-size:.7rem;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:6px 16px;border:1px solid var(--gb);border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);}
+
+    .hero{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;margin-bottom:18px;}
+    .hero-copy{padding:44px 48px;}
+
+    .eyebrow{font-size:.71rem;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);font-weight:500;margin-bottom:14px;opacity:0;animation:up .7s .1s forwards;}
+    h1{font-family:'Syne',sans-serif;font-size:clamp(3.4rem,5.8vw,5.6rem);font-weight:800;line-height:.91;letter-spacing:-.025em;background:linear-gradient(140deg,#fff 30%,rgba(255,255,255,.45));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;opacity:0;animation:up .7s .2s forwards;}
+    .tagline{font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:600;color:var(--accent);margin:16px 0 10px;text-shadow:0 0 22px rgba(0,200,255,.28);opacity:0;animation:up .7s .3s forwards;}
+    .hero-text{font-size:.97rem;line-height:1.72;color:var(--muted);max-width:48ch;opacity:0;animation:up .7s .4s forwards;}
+    .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px;opacity:0;animation:up .7s .5s forwards;}
+
+    button{font-family:'Barlow',sans-serif;font-size:.88rem;font-weight:600;letter-spacing:.05em;border:none;border-radius:999px;padding:13px 26px;position:relative;overflow:hidden;transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;}
+    button:active{transform:scale(.96)!important;}
+    .primary-btn{background:var(--accent);color:#020608;box-shadow:0 0 32px rgba(0,200,255,.25),0 6px 20px rgba(0,200,255,.18);}
+    .primary-btn:hover{transform:translateY(-3px);box-shadow:0 0 52px rgba(0,200,255,.4),0 10px 28px rgba(0,200,255,.28);}
+    .secondary-btn{background:var(--glass);color:var(--ink);border:1px solid var(--gb);backdrop-filter:blur(12px);}
+    .secondary-btn:hover{transform:translateY(-3px);background:var(--glass-s);border-color:rgba(255,255,255,.14);}
+    .ripple{position:absolute;border-radius:50%;transform:scale(0);animation:ripple-out .55s linear;background:rgba(255,255,255,.25);pointer-events:none;}
+    @keyframes ripple-out{to{transform:scale(4);opacity:0;}}
+
+    .hero-panel{padding:26px;display:flex;flex-direction:column;gap:14px;}
+    .panel-label{font-size:.69rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
+
+    .alert-card{border-radius:20px;padding:22px;flex:1;display:flex;flex-direction:column;justify-content:space-between;transition:background .4s,border-color .4s,box-shadow .4s;}
+    .alert-caution{background:rgba(255,170,0,.07);border:1px solid rgba(255,170,0,.18);}
+    .alert-high{background:rgba(255,110,0,.08);border:1px solid rgba(255,110,0,.2);}
+    .alert-critical{background:rgba(255,59,85,.09);border:1px solid rgba(255,59,85,.24);animation:pulse-red 1.6s ease-in-out infinite;}
+    @keyframes pulse-red{0%,100%{box-shadow:0 0 0 0 rgba(255,59,85,0);}50%{box-shadow:0 0 28px 4px rgba(255,59,85,.12);}}
+    .alert-level{display:inline-flex;width:fit-content;padding:5px 12px;border-radius:999px;font-size:.68rem;letter-spacing:.14em;font-weight:700;text-transform:uppercase;}
+    .alert-caution .alert-level{background:rgba(255,170,0,.15);color:var(--caution);}
+    .alert-high .alert-level{background:rgba(255,110,0,.15);color:#ff7a30;}
+    .alert-critical .alert-level{background:rgba(255,59,85,.18);color:var(--danger);}
+    .alert-card h2{font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:700;line-height:1.2;margin:14px 0 8px;}
+    .alert-card>p{font-size:.85rem;color:var(--muted);line-height:1.55;}
+    .alert-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;}
+    .metric-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:11px 14px;}
+    .metric-label{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:3px;}
+    .metric-box strong{font-family:'Syne',sans-serif;font-size:1.25rem;font-weight:700;}
+
+    .stat-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+    .stat-card{background:var(--glass);border:1px solid var(--gb);border-top-color:var(--gt);border-radius:18px;padding:13px 15px;backdrop-filter:blur(12px);transition:transform .22s cubic-bezier(.34,1.56,.64,1),background .2s;}
+    .stat-card:hover{transform:translateY(-4px);background:var(--glass-s);}
+    .stat-card span{display:block;font-size:.66rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;}
+    .stat-card strong{font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:700;color:var(--accent);}
+
+    .dashboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;}
+    .card{padding:26px;transition:transform .25s;}
+    .card:hover{transform:translateY(-5px);}
+    .span-two{grid-column:span 2;}
+
+    .section-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;}
+    .section-kicker{font-size:.67rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-weight:500;margin-bottom:3px;}
+    .section-heading h3{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;}
+    .chip{font-size:.65rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-radius:999px;background:var(--glass);border:1px solid var(--gb);color:var(--muted);white-space:nowrap;}
+    .chip-warm{border-color:rgba(255,170,0,.22);color:var(--caution);background:rgba(255,170,0,.07);}
+    .chip-danger{border-color:rgba(255,59,85,.22);color:var(--danger);background:rgba(255,59,85,.07);}
+    .chip-accent{border-color:rgba(0,200,255,.22);color:var(--accent);background:rgba(0,200,255,.06);}
+
+    .timeline{display:flex;flex-direction:column;gap:9px;}
+    .timeline-item{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:14px;background:var(--glass);border:1px solid var(--gb);border-radius:16px;padding:13px 16px;transition:background .2s,transform .2s;animation:up .5s backwards;}
+    .timeline-item:hover{background:var(--glass-s);transform:translateX(4px);}
+    .timeline-item time{font-family:'Syne',sans-serif;font-size:.76rem;font-weight:600;color:var(--muted);}
+    .timeline-item p{font-size:.84rem;color:rgba(220,230,245,.78);line-height:1.4;}
+    .badge{font-size:.6rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:999px;}
+    .badge-caution{background:rgba(255,170,0,.14);color:var(--caution);border:1px solid rgba(255,170,0,.2);}
+    .badge-high{background:rgba(255,110,0,.14);color:#ff7a30;border:1px solid rgba(255,110,0,.2);}
+    .badge-critical{background:rgba(255,59,85,.14);color:var(--danger);border:1px solid rgba(255,59,85,.2);}
+
+    .heatmap{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;}
+    .heat-cell{aspect-ratio:1;border-radius:18px;border:1px solid rgba(255,255,255,.05);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.68rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.82);transition:transform .2s cubic-bezier(.34,1.56,.64,1);}
+    .heat-cell:hover{transform:scale(1.09);}
+    .heat-cell .risk-num{font-family:'Syne',sans-serif;font-size:1.05rem;font-weight:700;}
+
+    .replay-panel{display:flex;flex-direction:column;gap:13px;}
+    .replay-frame{position:relative;height:200px;border-radius:20px;overflow:hidden;background:linear-gradient(180deg,#081428 0%,#0c1c34 34%,#162a16 34%,#1c3a1c 46%,#181826 46%,#0d0d1c 100%);border:1px solid var(--gb);}
+    .road-lane{position:absolute;inset:auto 50% 18px auto;width:5px;height:64px;background:repeating-linear-gradient(180deg,rgba(255,215,70,.65) 0 40%,transparent 40% 60%);transform:translateX(50%);}
+    .curb-line{position:absolute;left:0;right:0;top:92px;height:2.5px;background:rgba(255,255,255,.5);box-shadow:0 0 10px rgba(255,255,255,.15);}
+    .pedestrian-marker{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 6px rgba(255,59,85,.18),0 0 20px rgba(255,59,85,.35);transition:left 220ms ease,top 220ms ease,transform 220ms ease;}
+    input[type=range]{width:100%;accent-color:var(--accent);}
+    .replay-caption{font-size:.8rem;color:var(--muted);line-height:1.5;min-height:2.4em;}
+
+    .trip-log{display:flex;flex-direction:column;gap:9px;}
+    .trip-log-item{background:var(--glass);border:1px solid var(--gb);border-radius:16px;padding:13px 16px;transition:background .2s,transform .2s;}
+    .trip-log-item:hover{background:var(--glass-s);transform:translateX(4px);}
+    .trip-log-item strong{font-family:'Syne',sans-serif;font-size:.87rem;font-weight:600;display:block;margin-bottom:4px;}
+    .trip-log-item p{font-size:.79rem;color:var(--muted);line-height:1.5;}
+
+    .comparison-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    .compare-box{border-radius:18px;padding:18px;}
+    .muted-box{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05);}
+    .accent-box{background:rgba(0,200,255,.05);border:1px solid rgba(0,200,255,.16);box-shadow:0 0 30px rgba(0,200,255,.04) inset;}
+    .compare-box h4{font-family:'Syne',sans-serif;font-size:.86rem;font-weight:700;margin-bottom:11px;}
+    .muted-box h4{color:var(--muted);} .accent-box h4{color:var(--accent);}
+    .compare-box ul{list-style:none;display:flex;flex-direction:column;gap:7px;}
+    .compare-box ul li{font-size:.8rem;color:var(--muted);line-height:1.45;padding-left:14px;position:relative;}
+    .compare-box ul li::before{content:'·';position:absolute;left:3px;color:var(--accent);}
+    .muted-box ul li::before{color:var(--muted);}
+
+    .team-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+    .team-grid article{background:var(--glass);border:1px solid var(--gb);border-top-color:var(--gt);border-radius:18px;padding:18px;transition:transform .22s cubic-bezier(.34,1.56,.64,1),background .2s;}
+    .team-grid article:hover{transform:translateY(-5px);background:var(--glass-s);}
+    .team-grid h4{font-family:'Syne',sans-serif;font-size:.84rem;font-weight:700;color:var(--accent);margin-bottom:7px;letter-spacing:.07em;text-transform:uppercase;}
+    .team-grid p{font-size:.79rem;color:var(--muted);line-height:1.55;}
+
+    @keyframes up{from{opacity:0;transform:translateY(18px);}to{opacity:1;transform:translateY(0);}}
+
+    @media(max-width:880px){
+      .hero,.dashboard-grid,.comparison-grid,.stat-strip{grid-template-columns:1fr;}
+      .span-two{grid-column:span 1;} .team-grid{grid-template-columns:1fr 1fr;}
+    }
+    @media(max-width:520px){
+      .hero-copy{padding:26px 22px;} .heatmap{grid-template-columns:repeat(2,1fr);} .team-grid{grid-template-columns:1fr;}
+    }
+  </style>
+</head>
+<body>
+  <div id="cur-dot"></div>
+  <div id="cur-ring"></div>
+  <canvas id="bg-canvas"></canvas>
+
+  <div class="shell">
+    <nav>
+      <span class="wordmark">⬡ Sentinel</span>
+      <span class="nav-pill">Mobile ADAS · Road Safety · AI</span>
+    </nav>
+
+    <header class="hero">
+      <div class="hero-copy glass">
+        <p class="eyebrow">Pose · Intent · Motion · AI-Powered Warning</p>
+        <h1>SENTINEL</h1>
+        <p class="tagline">Your phone sees the danger before your eyes do.</p>
+        <p class="hero-text">A smartphone-mounted safety system that predicts pedestrian intent from pose, motion, and attention cues — then warns the driver before a near-miss becomes a crash.</p>
+        <div class="hero-actions">
+          <button id="simulateBtn" class="primary-btn">▶ Simulate Incident</button>
+          <button id="resetBtn" class="secondary-btn">↺ Reset</button>
+        </div>
+      </div>
+      <div class="hero-panel glass">
+        <p class="panel-label">Live Risk Feed</p>
+        <div id="alertCard" class="alert-card alert-caution">
+          <span class="alert-level" id="alertLevelLabel">CAUTION</span>
+          <h2 id="alertTitle">Pedestrian approaching curb</h2>
+          <p id="alertMessage">Body orientation suggests possible road entry in 2.4 seconds.</p>
+          <div class="alert-metrics">
+            <div class="metric-box"><span class="metric-label">Intent Score</span><strong id="intentScore">0.42</strong></div>
+            <div class="metric-box"><span class="metric-label">Time to Conflict</span><strong id="ttcValue">2.4 s</strong></div>
+          </div>
+        </div>
+        <div class="stat-strip">
+          <div class="stat-card"><span>Total Trips</span><strong>128</strong></div>
+          <div class="stat-card"><span>Near-Misses</span><strong>19</strong></div>
+          <div class="stat-card"><span>Avg Gain</span><strong>2.7s</strong></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="dashboard-grid">
+      <section class="card glass span-two">
+        <div class="section-heading">
+          <div><p class="section-kicker">Realtime feed</p><h3>Incident Timeline</h3></div>
+          <span class="chip chip-accent">Live Simulation</span>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </section>
+      <section class="card glass">
+        <div class="section-heading">
+          <div><p class="section-kicker">Risk zones</p><h3>Trip Heatmap</h3></div>
+          <span class="chip chip-warm">Urban Core</span>
+        </div>
+        <div id="heatmap" class="heatmap"></div>
+      </section>
+      <section class="card glass">
+        <div class="section-heading">
+          <div><p class="section-kicker">Event memory</p><h3>Near-Miss Replay</h3></div>
+          <span class="chip chip-danger">Critical</span>
+        </div>
+        <div class="replay-panel">
+          <div class="replay-frame">
+            <div id="replayMarker" class="pedestrian-marker"></div>
+            <div class="road-lane"></div>
+            <div class="curb-line"></div>
+          </div>
+          <input id="replaySlider" type="range" min="0" max="3" value="0" />
+          <p id="replayCaption" class="replay-caption">Frame 1: Pedestrian walking toward road edge.</p>
+        </div>
+      </section>
+      <section class="card glass">
+        <div class="section-heading">
+          <div><p class="section-kicker">Trip log</p><h3>Recent Alerts</h3></div>
+          <span class="chip">Last 24h</span>
+        </div>
+        <div id="tripLog" class="trip-log"></div>
+      </section>
+      <section class="card glass">
+        <div class="section-heading">
+          <div><p class="section-kicker">Core novelty</p><h3>Intent Beats Detection</h3></div>
+          <span class="chip chip-accent">Differentiator</span>
+        </div>
+        <div class="comparison-grid">
+          <div class="compare-box muted-box">
+            <h4>Typical ADAS</h4>
+            <ul><li>Detects presence only</li><li>Warns late — after path overlap</li><li>Needs expensive hardware</li></ul>
+          </div>
+          <div class="compare-box accent-box">
+            <h4>SENTINEL</h4>
+            <ul><li>Reads posture, gaze, curb-intent</li><li>2–3 s earlier than any dashcam</li><li>Runs on any phone mount</li></ul>
+          </div>
+        </div>
+      </section>
+      <section class="card glass span-two">
+        <div class="section-heading">
+          <div><p class="section-kicker">Team execution</p><h3>Build Matrix</h3></div>
+          <span class="chip">5 Members · 4 Tracks</span>
+        </div>
+        <div class="team-grid">
+          <article><h4>Web</h4><p>Dashboard, analytics, near-miss replay, incident map.</p></article>
+          <article><h4>ML</h4><p>MediaPipe pose, motion features, intent classifier.</p></article>
+          <article><h4>CAD</h4><p>Phone mount — optimal FOV, vibration damping.</p></article>
+          <article><h4>Demo</h4><p>Live story, safety impact, judging flow.</p></article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+/* LIVE CANVAS BG */
+(function(){
+  const cv=document.getElementById('bg-canvas'),cx=cv.getContext('2d');
+  let W,H;
+  const mouse={x:.5,y:.4};
+  const orbs=[
+    {cx:.15,cy:.15,r:.38,col:[0,150,255],ph:0,spd:.00018,sx:.15,sy:.15},
+    {cx:.85,cy:.25,r:.30,col:[0,210,140],ph:2.1,spd:.00013,sx:.85,sy:.25},
+    {cx:.5,cy:.88,r:.28,col:[110,0,255],ph:4.2,spd:.00016,sx:.5,sy:.88},
+    {cx:.75,cy:.65,r:.22,col:[0,180,255],ph:1.1,spd:.00021,sx:.75,sy:.65},
+  ];
+  function resize(){W=cv.width=window.innerWidth;H=cv.height=window.innerHeight;}
+  window.addEventListener('resize',resize);resize();
+  window.addEventListener('mousemove',e=>{mouse.x=e.clientX/W;mouse.y=e.clientY/H;});
+  function frame(t){
+    cx.clearRect(0,0,W,H);
+    orbs.forEach(o=>{
+      const d=Math.sin(t*o.spd*1000+o.ph)*.055;
+      const dy=Math.cos(t*o.spd*800+o.ph)*.045;
+      const tx=o.cx+(mouse.x-.5)*.08+d;
+      const ty=o.cy+(mouse.y-.5)*.08+dy;
+      o.sx+=(tx-o.sx)*.011;o.sy+=(ty-o.sy)*.011;
+      const px=o.sx*W,py=o.sy*H,pr=o.r*Math.min(W,H);
+      const g=cx.createRadialGradient(px,py,0,px,py,pr);
+      g.addColorStop(0,`rgba(${o.col},.10)`);
+      g.addColorStop(.5,`rgba(${o.col},.05)`);
+      g.addColorStop(1,`rgba(${o.col},0)`);
+      cx.fillStyle=g;cx.beginPath();cx.arc(px,py,pr,0,Math.PI*2);cx.fill();
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* CURSOR */
+(function(){
+  const dot=document.getElementById('cur-dot'),ring=document.getElementById('cur-ring');
+  let rx=innerWidth/2,ry=innerHeight/2,mx=rx,my=ry;
+  document.addEventListener('mousemove',e=>{
+    mx=e.clientX;my=e.clientY;
+    dot.style.left=mx+'px';dot.style.top=my+'px';
+  });
+  (function tr(){rx+=(mx-rx)*.11;ry+=(my-ry)*.11;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(tr);})();
+  const sel='button,a,.stat-card,.heat-cell,.team-grid article,.timeline-item,.trip-log-item,input[type=range],.card';
+  document.addEventListener('mouseover',e=>{if(e.target.closest(sel))document.body.classList.add('cur-hover');});
+  document.addEventListener('mouseout',e=>{if(e.target.closest(sel))document.body.classList.remove('cur-hover');});
+  document.addEventListener('mousedown',()=>document.body.classList.add('cur-click'));
+  document.addEventListener('mouseup',()=>document.body.classList.remove('cur-click'));
+})();
+
+/* RIPPLE */
+document.querySelectorAll('button').forEach(btn=>{
+  btn.addEventListener('click',function(e){
+    const r=document.createElement('span');
+    const sz=Math.max(this.offsetWidth,this.offsetHeight);
+    const rc=this.getBoundingClientRect();
+    r.className='ripple';
+    r.style.cssText=`width:${sz}px;height:${sz}px;left:${e.clientX-rc.left-sz/2}px;top:${e.clientY-rc.top-sz/2}px;`;
+    this.appendChild(r);setTimeout(()=>r.remove(),600);
+  });
+});
+
+/* DATA */
+const alertStates=[
+  {cls:'alert-caution',label:'CAUTION',title:'Pedestrian approaching curb',msg:'Body orientation suggests possible road entry in 2.4 seconds.',score:'0.42',ttc:'2.4 s'},
+  {cls:'alert-high',label:'HIGH RISK',title:'Distracted pedestrian detected',msg:'Head angle and phone posture indicate low situational awareness near lane edge.',score:'0.71',ttc:'1.8 s'},
+  {cls:'alert-critical',label:'BRAKE NOW',title:'Foot stepping off curb',msg:'Intent classifier crossed critical threshold. Immediate driver warning issued.',score:'0.93',ttc:'0.9 s'},
+];
+const timelineEvents=[
+  {time:'08:41',text:'Pedestrian detected near crosswalk entrance.',level:'caution'},
+  {time:'08:41',text:'Gaze proxy indicates distraction. Risk escalated.',level:'high'},
+  {time:'08:41',text:'Lead foot crosses curb line. Brake alert issued.',level:'critical'},
+  {time:'08:42',text:'Vehicle slows. No conflict occurs. Event logged.',level:'caution'},
+];
+const tripLogs=[
+  {title:'MG Road, Bengaluru',detail:'High-risk alert triggered for distracted pedestrian. Driver slowed 2.1 s before crossing.'},
+  {title:'School Zone, Indiranagar',detail:'Child acceleration pattern detected near parked vehicles. Immediate warning issued.'},
+  {title:'Outer Ring Road Exit',detail:'Low-confidence caution event near zebra crossing logged for offline review.'},
+];
+const heatmapValues=[
+  {label:'CBD',risk:.9},{label:'School',risk:.84},{label:'Mall',risk:.62},{label:'Junction',risk:.78},
+  {label:'Market',risk:.88},{label:'Campus',risk:.48},{label:'Signal',risk:.69},{label:'Metro',risk:.74},
+];
+const replayFrames=[
+  {left:'30%',top:'68px',scale:1,caption:'Frame 1: Pedestrian walking toward road edge.'},
+  {left:'37%',top:'82px',scale:1.05,caption:'Frame 2: Head tilt suggests attention on phone, not traffic.'},
+  {left:'45%',top:'100px',scale:1.1,caption:'Frame 3: Lead foot reaches curb boundary. Warning threshold crossed.'},
+  {left:'54%',top:'126px',scale:1.12,caption:'Frame 4: Road entry begins. Driver alert already active.'},
+];
+
+function riskColor(r){
+  if(r>.8)return`rgba(255,59,85,${.28+r*.35})`;
+  if(r>.6)return`rgba(255,130,0,${.18+r*.3})`;
+  return`rgba(0,200,255,${.14+r*.28})`;
+}
+
+document.getElementById('timeline').innerHTML=timelineEvents.map((e,i)=>`
+  <article class="timeline-item" style="animation-delay:${i*.08}s">
+    <time>${e.time}</time><p>${e.text}</p>
+    <span class="badge badge-${e.level}">${e.level}</span>
+  </article>`).join('');
+
+document.getElementById('tripLog').innerHTML=tripLogs.map(e=>`
+  <article class="trip-log-item"><strong>${e.title}</strong><p>${e.detail}</p></article>`).join('');
+
+document.getElementById('heatmap').innerHTML=heatmapValues.map(z=>`
+  <div class="heat-cell" style="background:${riskColor(z.risk)};box-shadow:0 0 18px ${riskColor(z.risk)}55">
+    <span class="risk-num">${Math.round(z.risk*100)}</span>${z.label}
+  </div>`).join('');
+
+let alertIndex=0;
+
+function setAlert(i){
+  const s=alertStates[i],card=document.getElementById('alertCard');
+  card.style.opacity='0';card.style.transform='scale(.97)';
+  setTimeout(()=>{
+    card.className=`alert-card ${s.cls}`;
+    document.getElementById('alertLevelLabel').textContent=s.label;
+    document.getElementById('alertTitle').textContent=s.title;
+    document.getElementById('alertMessage').textContent=s.msg;
+    document.getElementById('intentScore').textContent=s.score;
+    document.getElementById('ttcValue').textContent=s.ttc;
+    card.style.transition='opacity .3s,transform .3s,background .4s,border-color .4s,box-shadow .4s';
+    card.style.opacity='1';card.style.transform='scale(1)';
+  },130);
+}
+
+function setFrame(i){
+  const f=replayFrames[i],m=document.getElementById('replayMarker');
+  m.style.left=f.left;m.style.top=f.top;m.style.transform=`scale(${f.scale})`;
+  document.getElementById('replayCaption').textContent=f.caption;
+}
+
+document.getElementById('simulateBtn').addEventListener('click',()=>{
+  alertIndex=(alertIndex+1)%alertStates.length;
+  setAlert(alertIndex);
+  const ri=Math.min(alertIndex+1,replayFrames.length-1);
+  document.getElementById('replaySlider').value=ri;setFrame(ri);
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  alertIndex=0;document.getElementById('replaySlider').value=0;
+  setAlert(0);setFrame(0);
+});
+document.getElementById('replaySlider').addEventListener('input',e=>setFrame(+e.target.value));
+
+setAlert(0);setFrame(0);
+</script>
+</body>
+</html>
